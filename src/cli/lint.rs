@@ -6,23 +6,42 @@ use crate::{
 
 pub(super) fn lint_cmd(args: &[String]) -> Result<(), String> {
     let json = args.iter().any(|arg| arg == "-json" || arg == "--json");
-    let common = args
-        .iter()
-        .filter(|arg| arg.as_str() != "-json" && arg.as_str() != "--json")
-        .cloned()
-        .collect::<Vec<_>>();
-    let Some(parsed) =
-        parse_common_or_help(&common, "Usage: awiki lint [flags] [directory] [-json]")?
+    let mut common = Vec::new();
+    let mut includes = Vec::new();
+    let mut inventory = false;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "-json" | "--json" => {}
+            "-include" | "--include" => includes.push(
+                iter.next()
+                    .ok_or("flag needs an argument: -include")?
+                    .clone(),
+            ),
+            "-files0" => inventory = true,
+            _ => common.push(arg.clone()),
+        }
+    }
+    let Some(parsed) = parse_common_or_help(
+        &common,
+        "Usage: awiki lint [flags] [directory] [-json] [-include glob | -files0]",
+    )?
     else {
         return Ok(());
     };
     let parsed = select_root(parsed, args)?;
-    let vault = Vault::load(
-        &parsed.root,
-        Options {
-            recursive: parsed.recursive,
-        },
-    )?;
+    let options = Options {
+        recursive: parsed.recursive,
+    };
+    let vault = if inventory {
+        if !includes.is_empty() {
+            return Err("-files0 and -include are alternatives".into());
+        }
+        let names = std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?;
+        Vault::load_files(&parsed.root, options, &names)?
+    } else {
+        Vault::load_selected(&parsed.root, options, &includes)?
+    };
     let configured = vault.configured_lint()?;
     if json {
         let diagnostics = match configured {

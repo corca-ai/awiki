@@ -7,6 +7,7 @@ includes subdirectories, skipping hidden directories and generated/dependency
 directories such as `target`, `node_modules`, and `vendor`.
 [`Vault::load()`](../src/wiki/load.rs#Vault::load) discovers files and builds
 the graph.
+The [explicit lint inventory](<Command-line interface.md#Lint>) selects literal Markdown paths, including hidden directories, while preserving the same identities and root policy.
 
 A flat page's identity is its filename without `.md`; a recursive page's
 identity is its root-relative path without `.md`. Names match case-insensitively

@@ -12,14 +12,24 @@ The command dispatcher is [`run()`](../src/cli.rs#run), while
 
 ## Lint
 
-`awiki lint [flags] [directory] [-json]` validates graph connectivity and configured
+`awiki lint [flags] [directory] [-json] [-include glob | -files0]` validates graph connectivity and configured
 rules. A directory argument and `-root` are alternatives; supplying both is an
 error.
 
 ```sh
 awiki lint docs/
 awiki lint -root ~/wiki -recursive
+awiki lint -root . -recursive -include 'docs/**/*.md' -include 'AGENTS.md'
 ```
+
+Repeat `-include` to select the union of root-relative Markdown glob patterns; each pattern must match at least one document.
+Use `-recursive` to discover documents in subdirectories.
+Only selected documents are loaded into the wiki graph, so an excluded document is not a graph target.
+
+Use `-files0` instead of `-include` when a repository already owns its exact Markdown inventory.
+Standard input supplies UTF-8, NUL-delimited paths relative to `-root`, so filenames containing spaces, glob characters, or newlines stay literal.
+This explicit input can include hidden directories and applies the root's one lint policy to the selected graph without recursively discovering other files.
+Empty inventories, duplicate names, missing files, non-Markdown files, absolute paths, parent traversal, and symlink components fail before linting.
 
 Without configuration, orphans, disconnected islands, and lines containing only
 one document link fail lint. Configured runs fail only on `error` diagnostics;
