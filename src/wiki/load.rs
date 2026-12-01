@@ -50,8 +50,55 @@ impl Vault {
             }
             files.retain(|(_, name)| selected.contains(name));
         }
+        Self::from_files(root, opts.recursive, files)
+    }
+
+    pub(crate) fn load_files(root: &str, opts: Options, names: &str) -> Result<Self, String> {
+        let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
+        let mut files = Vec::new();
+        let mut selected = FxHashSet::default();
+        for name in names.split_terminator('\0') {
+            let relative = Path::new(name);
+            if name.is_empty()
+                || !relative
+                    .components()
+                    .all(|part| matches!(part, std::path::Component::Normal(_)))
+            {
+                return Err(format!(
+                    "inventory path must be root-relative and normalized: {name:?}"
+                ));
+            }
+            let mut path = root.clone();
+            for part in relative.components() {
+                path.push(part);
+                if fs::symlink_metadata(&path)
+                    .map_err(|e| format!("{name:?}: {e}"))?
+                    .file_type()
+                    .is_symlink()
+                {
+                    return Err(format!("inventory path follows a symlink: {name:?}"));
+                }
+            }
+            if !is_markdown(&path) || !path.is_file() {
+                return Err(format!("inventory path is not a Markdown file: {name:?}"));
+            }
+            if !selected.insert(path.clone()) {
+                return Err(format!("duplicate inventory path: {name:?}"));
+            }
+            files.push((path, name.replace('\\', "/")));
+        }
+        if files.is_empty() {
+            return Err("document inventory is empty".into());
+        }
+        Self::from_files(root, opts.recursive, files)
+    }
+
+    fn from_files(
+        root: PathBuf,
+        recursive: bool,
+        mut files: Vec<(PathBuf, String)>,
+    ) -> Result<Self, String> {
         files.sort_by_key(|a| lower(&a.1));
-        let recursive = opts.recursive;
 
         let mut docs: Vec<Document> = files
             .par_iter()
