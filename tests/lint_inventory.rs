@@ -55,7 +55,7 @@ fn explicit_inventory_keeps_hidden_literal_paths_and_root_policy() {
         .any(|d| d["path"] == ".agents/Note.md" && d["rule"] == "broken-document-link"));
     fs::write(
         root.join(".agents/Note.md"),
-        "# Heading first\n\nSee [root](../Root.md).\n",
+        "## Heading first\n\nSee [root](../Root.md).\n",
     )
     .unwrap();
     let out = lint(root, inventory.as_bytes(), &[]);

@@ -36,15 +36,17 @@ and validates the policy before checking documents.
 | `island` | `error` | A connected component lies outside the main component. |
 | `link-only-line` | `error` | A body line contains only one document link and no meaningful context. |
 | `broken-document-link` | `off` | A document link cannot resolve to a page in the loaded wiki. |
-| `first-block-paragraph` | `off` | The first body block is not a paragraph. |
+| `first-block-paragraph` | `off` | The body does not start with a paragraph, optionally after a single H1 title. |
 | `broken-code-reference` | `off` | A local code fragment cannot resolve to a supported source declaration. |
 | `broken-reference-link` | `off` | An explicit Markdown reference link or image uses an undefined label. |
 | `broken-local-link` | `off` | A local Markdown destination is missing or a Markdown heading fragment cannot be found. |
 
 Lines with two or more document links are allowed by `link-only-line`.
 `first-block-paragraph` ignores front matter, blank lines, and HTML comments;
-empty documents, headings, lists, quotes, code, and HTML blocks fail. This rule
-checks structure, not whether a paragraph is a good summary.
+one leading H1 title (ATX `#` or setext `===`) may precede the paragraph.
+Empty documents, a title alone, other headings, a second H1, lists, quotes,
+code, and HTML blocks in the first position fail. This rule checks structure,
+not whether a paragraph is a good summary.
 
 Document-link checking uses [Link resolution](<Link resolution.md>) and checks
 page targets, not heading or block anchors. Source and asset links are not

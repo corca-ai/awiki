@@ -153,6 +153,9 @@ fn paragraph_is_a_block_not_a_line() {
     for body in [
         "Summary.\nContinued.\n",
         "---\ntitle: Note\n---\n<!-- hidden -->\n\nSummary.",
+        "# Title\n\nSummary.\n",
+        "Title\n===\nSummary.\n",
+        "---\ntitle: Note\n---\n# Title\n<!-- hidden -->\n\nSummary.\n\n## Part\n",
     ] {
         assert!(!run(body, &config).has_errors(), "{body}");
     }
@@ -164,9 +167,17 @@ fn paragraph_is_a_block_not_a_line() {
         "> Quote\n",
         "```ts\nx\n```\n",
         "<div>HTML</div>\n",
+        "# Title\n\n- Item\n",
+        "# Title\n\n# Second\n\nSummary.\n",
+        "## Part\n\nSummary.\n",
     ] {
         assert!(run(body, &config).has_errors(), "{body}");
     }
+    let result = run("# Title\n\n```ts\nx\n```\n", &config);
+    assert!(result.items[0].to_string().starts_with("Note.md:3:1:"));
+    assert!(result.items[0]
+        .to_string()
+        .contains("optionally after a single H1 title"));
 }
 
 #[test]
