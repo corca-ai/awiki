@@ -85,7 +85,7 @@ impl Vault {
                     line,
                     column,
                     "first-block-paragraph",
-                    "body must start with a paragraph".into(),
+                    "body must start with a paragraph, optionally after a single H1 title".into(),
                 );
             }
             if policy.severity(&path, "broken-document-link") != Severity::Off {

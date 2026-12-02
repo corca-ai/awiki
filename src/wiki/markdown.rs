@@ -1,6 +1,6 @@
 //! Common syntax and source ranges used by analysis and document edits.
 use super::{frontmatter::parse_front_matter, links::split_wiki_link_parts, LinkKind};
-use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
+use pulldown_cmark::{Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
 
 #[derive(Clone, Debug)]
@@ -42,15 +42,31 @@ impl Markdown {
             self.first_offset = offset;
         }
         let mut first = !body;
+        // One leading H1 title may precede the first paragraph: Some(true) inside it, Some(false) after.
+        let mut title = None;
         let mut images = 0;
         while let Some((event, span)) = events.next() {
-            if !first {
+            if !first && title == Some(true) {
+                title = Some(!matches!(event, Event::End(TagEnd::Heading(_))));
+            } else if !first {
                 let comment = matches!(event, Event::Html(_) | Event::Start(Tag::HtmlBlock))
                     && comments_only(&text[span.clone()]);
                 if !comment && !matches!(event, Event::End(_)) {
-                    self.first_paragraph = matches!(event, Event::Start(Tag::Paragraph));
+                    if title.is_none()
+                        && matches!(
+                            &event,
+                            Event::Start(Tag::Heading {
+                                level: HeadingLevel::H1,
+                                ..
+                            })
+                        )
+                    {
+                        title = Some(true);
+                    } else {
+                        self.first_paragraph = matches!(event, Event::Start(Tag::Paragraph));
+                        first = true;
+                    }
                     self.first_offset = offset + span.start;
-                    first = true;
                 }
             }
             match event {
@@ -71,7 +87,7 @@ impl Markdown {
                         self.image_destinations.push(shift(range, offset));
                     }
                 }
-                Event::End(pulldown_cmark::TagEnd::Image) => images -= 1,
+                Event::End(TagEnd::Image) => images -= 1,
                 Event::Start(Tag::Link {
                     link_type,
                     dest_url,
