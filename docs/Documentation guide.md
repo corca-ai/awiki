@@ -27,6 +27,8 @@ Keep docs easy to scan and easy to trust for both humans and agents.
 A document's name serves as its title. The first paragraph should summarize the
 entire document. Follow the summary paragraph with sections in the form `## Foo`.
 Put links naturally into sentences so readers understand the context.
+The `first-block-paragraph` and `title-heading` rules in
+[Lint configuration](<Lint configuration.md>) check this structure.
 
 Use sentence case and spaces in filenames. Enclose destinations containing
 spaces in angle brackets, as in `[Wiki model](<Wiki model.md>)`.

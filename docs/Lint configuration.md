@@ -13,6 +13,7 @@ island = "error"
 link-only-line = "error"
 broken-document-link = "error"
 first-block-paragraph = "error"
+title-heading = "error"
 broken-code-reference = "error"
 
 [[lint.overrides]]
@@ -35,14 +36,21 @@ and validates the policy before checking documents.
 | `link-only-line` | `error` | A body line contains only one document link and no meaningful context. |
 | `broken-document-link` | `off` | A document link cannot resolve to a page in the loaded wiki. |
 | `first-block-paragraph` | `off` | The body does not start with a paragraph, optionally after a single H1 title. |
+| `title-heading` | `off` | The body contains an H1 heading. |
 | `broken-code-reference` | `off` | A local code fragment cannot resolve to a supported source declaration. |
 
 Lines with two or more document links are allowed by `link-only-line`.
 `first-block-paragraph` ignores front matter, blank lines, and HTML comments;
-one leading H1 title (ATX `#` or setext `===`) may precede the paragraph.
-Empty documents, a title alone, other headings, a second H1, lists, quotes,
-code, and HTML blocks in the first position fail. This rule checks structure,
-not whether a paragraph is a good summary.
+one leading non-empty H1 title (ATX `#` or setext `===`) may precede the
+paragraph. Empty documents, a title alone, other headings, a second H1, lists,
+quotes, code, and HTML blocks in the first position fail. This rule checks
+structure, not whether a paragraph is a good summary.
+
+`title-heading` reports every H1 in the body, for wikis where the document name
+is the title. Enable both rules to require a summary paragraph without an H1;
+enable only `first-block-paragraph` to allow one H1 title above it. Before
+0.8.0, `first-block-paragraph` also rejected a leading H1, so set
+`title-heading = "error"` to keep that behavior.
 
 Document-link checking uses [Link resolution](<Link resolution.md>) and checks
 page targets, not heading or block anchors. Source and asset links are not

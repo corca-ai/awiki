@@ -76,17 +76,28 @@ impl Vault {
                 .to_string_lossy()
                 .replace('\\', "/");
             let parsed = &doc.markdown;
+            if policy.severity(&path, "title-heading") != Severity::Off {
+                for &offset in &parsed.h1_offsets {
+                    let (line, column) = position(&doc.content, offset);
+                    emit(
+                        idx,
+                        line,
+                        column,
+                        "title-heading",
+                        "H1 heading in body; the document name is the title".into(),
+                    );
+                }
+            }
             if policy.severity(&path, "first-block-paragraph") != Severity::Off
                 && !parsed.first_paragraph
             {
                 let (line, column) = position(&doc.content, parsed.first_offset);
-                emit(
-                    idx,
-                    line,
-                    column,
-                    "first-block-paragraph",
-                    "body must start with a paragraph, optionally after a single H1 title".into(),
-                );
+                let message = if parsed.titled {
+                    "a paragraph must follow the H1 title"
+                } else {
+                    "body must start with a paragraph"
+                };
+                emit(idx, line, column, "first-block-paragraph", message.into());
             }
             if policy.severity(&path, "broken-document-link") != Severity::Off {
                 for link in &doc.links {

@@ -9,6 +9,7 @@ const RULES: &[&str] = &[
     "link-only-line",
     "broken-document-link",
     "first-block-paragraph",
+    "title-heading",
     "broken-code-reference",
 ];
 #[derive(Default, Deserialize)]
