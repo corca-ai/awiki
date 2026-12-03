@@ -14,26 +14,86 @@ fn run(body: &str, policy: &str) -> Diagnostics {
 
 const BASE: &str = "[lint.rules]\norphan = 'off'\nlink-only-line = 'off'\n";
 
+/// Diagnostics as sorted `line:column rule` strings.
+fn found(body: &str, policy: &str) -> Vec<String> {
+    run(body, policy)
+        .items
+        .iter()
+        .map(|d| format!("{}:{} {}", d.line, d.column, d.rule))
+        .collect()
+}
+
 #[test]
 fn paragraph_is_a_block_not_a_line() {
-    let config = format!("{BASE}first-block-paragraph = 'error'");
-    for body in [
-        "Summary.\nContinued.\n",
-        "---\ntitle: Note\n---\n<!-- hidden -->\n\nSummary.",
-    ] {
-        assert!(!run(body, &config).has_errors(), "{body}");
+    let both = format!("{BASE}first-block-paragraph = 'error'\ntitle-heading = 'error'");
+    let cases: &[(&str, &[&str])] = &[
+        ("Summary.\nContinued.\n", &[]),
+        ("---\ntitle: Note\n---\n<!-- hidden -->\n\nSummary.", &[]),
+        ("Summary.\n\n## Part\n\n```md\n# Not a heading\n```\n", &[]),
+        ("# Title\n\nSummary.\n", &["1:1 title-heading"]),
+        ("Title\n===\nSummary.\n", &["1:1 title-heading"]),
+        ("<!-- c -->\n# Title\n\nSummary.\n", &["2:1 title-heading"]),
+        (
+            "---\ntitle: Note\n---\n# Title\n<!-- hidden -->\n\nSummary.\n",
+            &["4:1 title-heading"],
+        ),
+        ("Summary.\n\n# Part\n", &["3:1 title-heading"]),
+        ("", &["1:1 first-block-paragraph"]),
+        ("## Part\n\nSummary.\n", &["1:1 first-block-paragraph"]),
+        ("- Item\n", &["1:1 first-block-paragraph"]),
+        ("> Quote\n", &["1:1 first-block-paragraph"]),
+        ("```ts\nx\n```\n", &["1:1 first-block-paragraph"]),
+        ("<div>HTML</div>\n", &["1:1 first-block-paragraph"]),
+        (
+            "# Heading\n",
+            &["1:1 first-block-paragraph", "1:1 title-heading"],
+        ),
+        (
+            "#\n\nSummary.\n",
+            &["1:1 first-block-paragraph", "1:1 title-heading"],
+        ),
+        (
+            "# Title\n\n- Item\n",
+            &["1:1 title-heading", "3:1 first-block-paragraph"],
+        ),
+        (
+            "# Title\n\n# Second\n\nSummary.\n",
+            &[
+                "1:1 title-heading",
+                "3:1 first-block-paragraph",
+                "3:1 title-heading",
+            ],
+        ),
+    ];
+    for (body, expected) in cases {
+        assert_eq!(found(body, &both), *expected, "{body:?}");
     }
-    for body in [
-        "",
-        "# Heading\n",
-        "Heading\n===\n",
-        "- Item\n",
-        "> Quote\n",
-        "```ts\nx\n```\n",
-        "<div>HTML</div>\n",
-    ] {
-        assert!(run(body, &config).has_errors(), "{body}");
-    }
+}
+
+#[test]
+fn title_heading_is_independent_and_off_by_default() {
+    let paragraph = format!("{BASE}first-block-paragraph = 'error'");
+    assert!(found("# Title\n\nSummary.\n", &paragraph).is_empty());
+    assert!(found("Title\n===\nSummary.\n", &paragraph).is_empty());
+    let messages = |body| {
+        run(body, &paragraph)
+            .items
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        messages("# Title\n\n```ts\nx\n```\n"),
+        ["Note.md:3:1: error[first-block-paragraph]: a paragraph must follow the H1 title"]
+    );
+    assert_eq!(
+        messages("- Item\n"),
+        ["Note.md:1:1: error[first-block-paragraph]: body must start with a paragraph"]
+    );
+    let title = format!("{BASE}title-heading = 'error'");
+    assert_eq!(found("# Title\n\n- Item\n", &title), ["1:1 title-heading"]);
+    let config = format!("{title}\n[[lint.overrides]]\nfiles = ['Note.md']\n[lint.overrides.rules]\ntitle-heading = 'off'");
+    assert!(found("# Title\n", &config).is_empty());
 }
 
 #[test]

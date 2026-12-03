@@ -1,6 +1,6 @@
 //! Common syntax and source ranges used by analysis and document edits.
 use super::{frontmatter::parse_front_matter, links::split_wiki_link_parts, LinkKind};
-use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
+use pulldown_cmark::{Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
 
 #[derive(Clone, Debug)]
@@ -17,8 +17,26 @@ pub(crate) struct Markdown {
     pub(crate) links: Vec<SyntaxLink>,
     pub(crate) verbatim: Vec<Range<usize>>,
     pub(crate) image_destinations: Vec<Range<usize>>,
+    /// Whether the first body block, after an optional leading H1 title, is a paragraph.
     pub(crate) first_paragraph: bool,
+    /// Start of the block checked by `first_paragraph`, or of the title when nothing follows it.
     pub(crate) first_offset: usize,
+    /// Whether the body starts with a non-empty H1 title.
+    pub(crate) titled: bool,
+    /// Start of every H1 heading in the body.
+    pub(crate) h1_offsets: Vec<usize>,
+}
+/// Progress through the leading blocks of a body.
+#[derive(Clone, Copy)]
+enum Lead {
+    /// No block seen yet.
+    Start,
+    /// Inside a leading H1; `content` records whether it has any text yet.
+    Title { content: bool },
+    /// After a non-empty leading H1 title.
+    AfterTitle,
+    /// The first block after any title has been classified.
+    Done,
 }
 impl Markdown {
     pub(crate) fn parse(content: &str) -> Self {
@@ -41,18 +59,13 @@ impl Markdown {
         if body {
             self.first_offset = offset;
         }
-        let mut first = !body;
+        let mut lead = if body { Lead::Start } else { Lead::Done };
         let mut images = 0;
         while let Some((event, span)) = events.next() {
-            if !first {
-                let comment = matches!(event, Event::Html(_) | Event::Start(Tag::HtmlBlock))
-                    && comments_only(&text[span.clone()]);
-                if !comment && !matches!(event, Event::End(_)) {
-                    self.first_paragraph = matches!(event, Event::Start(Tag::Paragraph));
-                    self.first_offset = offset + span.start;
-                    first = true;
-                }
+            if body && is_h1(&event) {
+                self.h1_offsets.push(offset + span.start);
             }
+            lead = self.lead(lead, &event, &text[span.clone()], offset + span.start);
             match event {
                 Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock) => {
                     self.verbatim.push(shift(span, offset))
@@ -71,7 +84,7 @@ impl Markdown {
                         self.image_destinations.push(shift(range, offset));
                     }
                 }
-                Event::End(pulldown_cmark::TagEnd::Image) => images -= 1,
+                Event::End(TagEnd::Image) => images -= 1,
                 Event::Start(Tag::Link {
                     link_type,
                     dest_url,
@@ -112,6 +125,45 @@ impl Markdown {
             }
         }
     }
+    /// Advances `lead` by one event, recording the first block and any leading title.
+    fn lead(&mut self, lead: Lead, event: &Event, source: &str, start: usize) -> Lead {
+        match lead {
+            Lead::Title { content } => match event {
+                Event::End(TagEnd::Heading(_)) if content => {
+                    self.titled = true;
+                    Lead::AfterTitle
+                }
+                // An empty H1 is not a title, so it is the first block.
+                Event::End(TagEnd::Heading(_)) => Lead::Done,
+                Event::InlineHtml(_) | Event::End(_) => lead,
+                _ => Lead::Title { content: true },
+            },
+            Lead::Start | Lead::AfterTitle if starts_block(event, source) => {
+                self.first_offset = start;
+                if matches!(lead, Lead::Start) && is_h1(event) {
+                    return Lead::Title { content: false };
+                }
+                self.first_paragraph = matches!(event, Event::Start(Tag::Paragraph));
+                Lead::Done
+            }
+            _ => lead,
+        }
+    }
+}
+fn is_h1(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Start(Tag::Heading {
+            level: HeadingLevel::H1,
+            ..
+        })
+    )
+}
+/// Whether an event opens a block other than one made only of HTML comments.
+fn starts_block(event: &Event, source: &str) -> bool {
+    let comment =
+        matches!(event, Event::Html(_) | Event::Start(Tag::HtmlBlock)) && comments_only(source);
+    !comment && !matches!(event, Event::End(_))
 }
 fn shift(range: Range<usize>, offset: usize) -> Range<usize> {
     range.start + offset..range.end + offset
